@@ -31,6 +31,25 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify release tag format and version alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.[0-9]+)?$ ]]; then
+            echo "::error::Invalid release tag format: ${TAG} (expected vYY.M.N, e.g. v26.12.1)" >&2
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os, pathlib, re
+          tag_ver = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          py_ver = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pathlib.Path("pyproject.toml").read_text(encoding="utf-8")).group(1)
+          pkg_ver = json.loads(pathlib.Path("package.json").read_text(encoding="utf-8")).get("version")
+          assert py_ver == tag_ver, f"pyproject.toml version {py_ver!r} != tag {tag_ver!r}"
+          assert pkg_ver == tag_ver, f"package.json version {pkg_ver!r} != tag {tag_ver!r}"
+          print(f"Release tag v{tag_ver} aligned with pyproject.toml and package.json")
+          PY
+
       - name: Install PyInstaller and PySocks
         run: python -m pip install --upgrade pip pyinstaller PySocks
 
